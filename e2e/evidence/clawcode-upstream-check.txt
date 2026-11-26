@@ -1,0 +1,36 @@
+Patched upstream compile check
+==============================
+
+Upstream: ultraworkers/claw-code @ 0.1.14 (rust/ workspace)
+Patch:    patches/0001-api-extra-headers.patch (git apply --check: OK)
+
+Why this file exists
+--------------------
+Claw Code's Rust workspace is large; this repository's CI does not build it.
+Instead the patch was applied to a clean checkout and the affected crate was
+type-checked, so "the patch compiles" is backed by a real run rather than by
+reading the diff.
+
+Command (from rust/):
+
+    cargo check -p api
+
+Result (windows-latest, rustc 1.96.0):
+
+    Checking plugins v0.1.14   (...)
+    Checking runtime v0.1.14   (...)
+    Checking api v0.1.14       (...)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.35s
+    EXIT=0
+
+Also verified:
+
+    git apply --check patches/0001-api-extra-headers.patch   -> APPLY_OK   (from the repo root)
+    git status --porcelain                                   -> empty       (after reverting)
+
+Scope note
+----------
+This proves the seam compiles and that the patch applies to the pinned upstream
+revision. It is not a framework end-to-end run: the wire evidence in
+clawcode.json comes from the crate's own HTTP stub, not from a full Claw Code
+agent session.

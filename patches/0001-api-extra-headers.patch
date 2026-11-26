@@ -1,0 +1,242 @@
+diff --git a/rust/crates/api/src/extra_headers.rs b/rust/crates/api/src/extra_headers.rs
+new file mode 100644
+index 0000000..1328276
+--- /dev/null
++++ b/rust/crates/api/src/extra_headers.rs
+@@ -0,0 +1,113 @@
++//! Generic outbound HTTP header hook for provider requests.
++//!
++//! Hosts that must annotate every model request (routing, quota, cache
++//! affinity) install one provider here. The hook is optional and process-wide:
++//! with nothing installed, requests are byte-for-byte unchanged.
++//!
++//! The provider runs in-process and receives the exact JSON body that is about
++//! to be sent. It must treat the body as read-only; the hook only adds headers.
++
++use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
++
++use reqwest::header::{HeaderName, HeaderValue};
++use serde_json::Value;
++
++/// Facts the host may use when deriving headers.
++pub struct ExtraHeadersContext<'a> {
++    /// Provider label reported by the client (`"anthropic"`, `"OpenAI"`, ...).
++    pub provider: &'a str,
++    /// Model id after any alias resolution the client already applied.
++    pub model: &'a str,
++    /// The JSON body that will be sent with this request. Read-only.
++    pub body: &'a Value,
++}
++
++/// Returns `(name, value)` pairs to add to one outbound request.
++///
++/// The provider MUST NOT call [`set_extra_headers_provider`]: the read lock is
++/// released before it runs, but re-entrancy is still undefined.
++pub type ExtraHeadersProvider =
++    dyn Fn(&ExtraHeadersContext<'_>) -> Vec<(String, String)> + Send + Sync;
++
++static PROVIDER: RwLock<Option<Arc<ExtraHeadersProvider>>> = RwLock::new(None);
++
++fn read_lock() -> RwLockReadGuard<'static, Option<Arc<ExtraHeadersProvider>>> {
++    PROVIDER.read().unwrap_or_else(PoisonError::into_inner)
++}
++
++fn write_lock() -> RwLockWriteGuard<'static, Option<Arc<ExtraHeadersProvider>>> {
++    PROVIDER.write().unwrap_or_else(PoisonError::into_inner)
++}
++
++/// Install the process-wide provider, returning the previous one.
++pub fn set_extra_headers_provider(
++    provider: Option<Arc<ExtraHeadersProvider>>,
++) -> Option<Arc<ExtraHeadersProvider>> {
++    std::mem::replace(&mut *write_lock(), provider)
++}
++
++/// Remove the provider, returning it.
++pub fn clear_extra_headers_provider() -> Option<Arc<ExtraHeadersProvider>> {
++    set_extra_headers_provider(None)
++}
++
++/// Validated header pairs for one request.
++///
++/// Invalid names or values are skipped: a broken provider must never fail a
++/// model call.
++#[must_use]
++pub fn header_pairs(context: &ExtraHeadersContext<'_>) -> Vec<(HeaderName, HeaderValue)> {
++    let provider = read_lock().as_ref().map(Arc::clone);
++    let Some(provider) = provider else {
++        return Vec::new();
++    };
++    provider(context)
++        .into_iter()
++        .filter_map(|(name, value)| {
++            let name = HeaderName::from_bytes(name.as_bytes()).ok()?;
++            let value = HeaderValue::from_str(&value).ok()?;
++            Some((name, value))
++        })
++        .collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::sync::Mutex;
++
++    // The provider is process-wide; keep the mutation in one test.
++    #[test]
++    fn installs_and_validates_header_pairs() {
++        let _guard = TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
++        let body = serde_json::json!({"messages": []});
++        let context = ExtraHeadersContext {
++            provider: "anthropic",
++            model: "claude-sonnet-4",
++            body: &body,
++        };
++        assert!(header_pairs(&context).is_empty());
++
++        set_extra_headers_provider(Some(Arc::new(
++            |ctx: &ExtraHeadersContext<'_>| {
++                vec![
++                    (
++                        "X-Agent-Hint".to_string(),
++                        format!("{}/{}", ctx.provider, ctx.model),
++                    ),
++                    ("bad header".to_string(), "dropped".to_string()),
++                ]
++            },
++        )));
++
++        let pairs = header_pairs(&context);
++        assert_eq!(pairs.len(), 1);
++        assert_eq!(pairs[0].0.as_str(), "x-agent-hint");
++        assert_eq!(pairs[0].1.to_str().unwrap(), "anthropic/claude-sonnet-4");
++
++        assert!(clear_extra_headers_provider().is_some());
++        assert!(header_pairs(&context).is_empty());
++    }
++
++    static TEST_LOCK: Mutex<()> = Mutex::new(());
++}
+diff --git a/rust/crates/api/src/lib.rs b/rust/crates/api/src/lib.rs
+index aa59bdb..5f65ee5 100644
+--- a/rust/crates/api/src/lib.rs
++++ b/rust/crates/api/src/lib.rs
+@@ -1,6 +1,7 @@
+ mod client;
+ 
+ mod error;
++mod extra_headers;
+ mod http_client;
+ mod prompt_cache;
+ mod providers;
+@@ -13,6 +14,10 @@ pub use client::{
+     ProviderConfigKind,
+ };
+ pub use error::ApiError;
++pub use extra_headers::{
++    clear_extra_headers_provider, header_pairs as extra_header_pairs,
++    set_extra_headers_provider, ExtraHeadersContext, ExtraHeadersProvider,
++};
+ pub use http_client::{
+     build_http_client, build_http_client_or_default, build_http_client_with,
+     build_http_client_with_opts, ProxyConfig, TimeoutConfig,
+diff --git a/rust/crates/api/src/providers/anthropic.rs b/rust/crates/api/src/providers/anthropic.rs
+index 403cbf5..8baab48 100644
+--- a/rust/crates/api/src/providers/anthropic.rs
++++ b/rust/crates/api/src/providers/anthropic.rs
+@@ -489,6 +489,8 @@ impl AnthropicClient {
+         let request_url = format!("{}/v1/messages", self.base_url.trim_end_matches('/'));
+         let request_body = render_standard_messages_body(&self.request_profile, request)?;
+         let request_builder = self.build_request(&request_url).json(&request_body);
++        let request_builder =
++            with_extra_headers(request_builder, &request.model, &request_body);
+         request_builder.send().await.map_err(ApiError::from)
+     }
+ 
+@@ -1892,3 +1894,25 @@ mod tests {
+         ));
+     }
+ }
++
++
++/// Adds host-provided outbound headers to one real model request.
++///
++/// `build_request` is shared with `count_tokens`; only an actual model request
++/// reaches this helper, so the token endpoint stays unannotated.
++fn with_extra_headers(
++    builder: reqwest::RequestBuilder,
++    model: &str,
++    body: &serde_json::Value,
++) -> reqwest::RequestBuilder {
++    let context = crate::extra_headers::ExtraHeadersContext {
++        provider: "anthropic",
++        model,
++        body,
++    };
++    let mut builder = builder;
++    for (name, value) in crate::extra_headers::header_pairs(&context) {
++        builder = builder.header(name, value);
++    }
++    builder
++}
+diff --git a/rust/crates/api/src/providers/openai_compat.rs b/rust/crates/api/src/providers/openai_compat.rs
+index e40a94e..5a4a727 100644
+--- a/rust/crates/api/src/providers/openai_compat.rs
++++ b/rust/crates/api/src/providers/openai_compat.rs
+@@ -353,18 +353,23 @@ impl OpenAiCompatClient {
+         check_request_body_size_for_base_url(request, self.config(), &self.base_url)?;
+ 
+         let request_url = chat_completions_endpoint(&self.base_url);
+-        self.http
++        let request_body =
++            build_chat_completion_request_for_base_url(request, self.config(), &self.base_url);
++        let request_builder = self
++            .http
+             .post(&request_url)
+             .header("content-type", "application/json")
+             .bearer_auth(&self.api_key)
+-            .json(&build_chat_completion_request_for_base_url(
+-                request,
+-                self.config(),
+-                &self.base_url,
+-            ))
+-            .send()
+-            .await
+-            .map_err(ApiError::from)
++            .json(&request_body);
++        with_extra_headers(
++            request_builder,
++            self.config.provider_name,
++            &request.model,
++            &request_body,
++        )
++        .send()
++        .await
++        .map_err(ApiError::from)
+     }
+ 
+     fn backoff_for_attempt(&self, attempt: u32) -> Result<Duration, ApiError> {
+@@ -3143,3 +3148,23 @@ mod tests {
+         assert_eq!(super::strip_routing_prefix("kimi/kimi-k1.5"), "kimi-k1.5");
+     }
+ }
++
++
++/// Adds host-provided outbound headers to one real model request.
++fn with_extra_headers(
++    builder: reqwest::RequestBuilder,
++    provider: &str,
++    model: &str,
++    body: &serde_json::Value,
++) -> reqwest::RequestBuilder {
++    let context = crate::extra_headers::ExtraHeadersContext {
++        provider,
++        model,
++        body,
++    };
++    let mut builder = builder;
++    for (name, value) in crate::extra_headers::header_pairs(&context) {
++        builder = builder.header(name, value);
++    }
++    builder
++}
