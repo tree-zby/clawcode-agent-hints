@@ -46,6 +46,8 @@ cd claw-code
 git apply /path/to/clawcode-agent-hints/patches/0001-api-extra-headers.patch
 ```
 
+Proposed upstream as [ultraworkers/claw-code#3407](https://github.com/ultraworkers/claw-code/pull/3407).
+
 The patch adds `api::ExtraHeadersHook` plus `with_extra_headers_provider(...)`
 builders on both clients and on `ProviderClient`. Headers are applied inside
 `send_raw_request`, after the body is built, so the hook receives the exact JSON
