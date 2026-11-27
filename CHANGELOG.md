@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.1
+
+The upstream patch is now constructor-injected instead of process-global, which
+is the shape a library reviewer expects. The protocol crate itself is unchanged.
+
+- `patches/0001-api-extra-headers.patch`: adds `api::ExtraHeadersHook` and
+  `with_extra_headers_provider(...)` on `AnthropicClient`, `OpenAiCompatClient`
+  and `ProviderClient`; drops the `static RwLock` and the
+  `set_extra_headers_provider` free function.
+- The hook ignores transport-owned headers (`authorization`, `content-type`,
+  `host`, …) in addition to malformed names and values, so a broken hook cannot
+  rewrite credentials or fail a call.
+- Upstream patch now carries three tests: invalid/reserved header filtering and
+  a raw-TCP wire capture for each provider proving the header reaches the
+  request bytes.
+- `integration/clawcode-wiring.rs` exports `agent_hint_hook()`; the CLI attaches
+  it at client construction with one builder call.
+
 ## 0.1.0
 
 First release. Implements the sender side of `agent-hint-protocol` v1.0

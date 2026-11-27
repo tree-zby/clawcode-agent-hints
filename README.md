@@ -31,14 +31,14 @@ Claw Code's crates are `publish = false`, so use a git/path dependency:
 
 ```toml
 [dependencies]
-clawcode-agent-hints = { git = "https://github.com/tree-zby/clawcode-agent-hints", tag = "v0.1.0" }
+clawcode-agent-hints = { git = "https://github.com/tree-zby/clawcode-agent-hints", tag = "v0.1.1" }
 ```
 
 ## Wire-up
 
 Claw Code has no outbound-header hook in `crates/api`, so this repository ships
-one small, protocol-agnostic patch (176 lines added, 9 removed; no behaviour
-change when nothing is installed):
+one small, protocol-agnostic patch (327 lines added, 11 removed; no behaviour
+change when no provider is installed):
 
 ```bash
 git clone https://github.com/ultraworkers/claw-code
@@ -46,13 +46,15 @@ cd claw-code
 git apply /path/to/clawcode-agent-hints/patches/0001-api-extra-headers.patch
 ```
 
-The patch adds `api::set_extra_headers_provider(...)` and applies the returned
-pairs inside `send_raw_request` for both the Anthropic and the OpenAI-compatible
-client. The hook receives the exact JSON body that is about to be sent, so the
-adapter can count messages and tools without a second serialisation pass.
-`count_tokens` is a separate path and stays unannotated: it is not a model call.
+The patch adds `api::ExtraHeadersHook` plus `with_extra_headers_provider(...)`
+builders on both clients and on `ProviderClient`. Headers are applied inside
+`send_raw_request`, after the body is built, so the hook receives the exact JSON
+that is about to be sent and the adapter can count messages and tools without a
+second serialisation pass. `count_tokens` is a separate path and stays
+unannotated: it is not a model call.
 
-Then install the sender in the CLI startup path:
+Injection is per client — there is no process-global state — so the hook is
+passed where the CLI creates its provider client:
 
 ```rust
 use std::sync::Arc;
@@ -63,11 +65,19 @@ use clawcode_agent_hints::{
 let adapter = Arc::new(HintAdapter::new(None, HintConfig::default())?);
 install(adapter.clone())?;
 
-api::set_extra_headers_provider(Some(Arc::new(|ctx: &api::ExtraHeadersContext<'_>| {
+let hook = api::ExtraHeadersHook::new(|ctx: &api::ExtraHeadersContext<'_>| {
     let facts = RequestFacts::from_body(ctx.provider, ctx.model, ctx.body);
     hint_header_for(&facts).into_iter().collect()
-})));
+});
+
+// where the CLI builds its client:
+let client = api::ProviderClient::from_config(&config)?
+    .with_extra_headers_provider(hook);
 ```
+
+Headers named by the transport (`authorization`, `content-type`, `host`, …) are
+ignored, and so are values that are not valid header values: a broken hook can
+never fail a model call or rewrite credentials.
 
 Two lifecycle calls complete the adapter:
 
@@ -99,11 +109,13 @@ codec a gateway uses.
 Checks in the capture: `every_hint_valid`, `body_has_no_hint_fields`,
 `auxiliary_request_has_no_hint` — all `true`.
 
-The patch itself is backed by a real type check, not a code read:
+The patch itself is backed by real runs, not a code read:
 [`e2e/evidence/clawcode-upstream-check.txt`](e2e/evidence/clawcode-upstream-check.txt)
-records `cargo check -p api` on a patched clean checkout (`Finished`, exit 0)
-and `git apply --check` (`APPLY_OK`). This is a seam-level proof: the wire
-capture comes from this crate's HTTP stub, not from a full Claw Code session.
+records `git apply --check` (`APPLY_OK`), `cargo check -p api`, the three new
+tests (including a raw-TCP wire capture per provider), `cargo fmt --all --check`,
+`cargo clippy --workspace` and `cargo test --workspace` on a patched clean
+checkout. This is a seam-level proof: the wire capture comes from this crate's
+HTTP stub, not from a full Claw Code session.
 
 ## Compliance
 

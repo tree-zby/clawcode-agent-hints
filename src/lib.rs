@@ -17,6 +17,7 @@
 //!     messages: vec![],
 //!     tools: vec![],
 //!     kind: Some(RequestKind::Turn),
+//!     system_text: None,
 //!     now: None,
 //! };
 //! if let Some((name, value)) = clawcode_agent_hints::hint_header_for(&facts) {

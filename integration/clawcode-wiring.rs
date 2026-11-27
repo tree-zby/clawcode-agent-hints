@@ -3,20 +3,37 @@
 //! This file is **not** compiled by this repository's CI: it depends on the
 //! `api` crate of a patched Claw Code checkout. Copy it into
 //! `rust/crates/rusty-claude-cli/src/agent_hints.rs`, add `mod agent_hints;` to
-//! that crate's `lib.rs`, and call `install_agent_hints()` once at startup.
+//! that crate's `lib.rs`, and wrap the provider client with
+//! `.with_extra_headers_provider(agent_hint_hook())` where the CLI builds it.
 //!
 //! Prerequisite: `patches/0001-api-extra-headers.patch` applied to Claw Code.
 
 use std::sync::Arc;
 
-use api::{set_extra_headers_provider, ExtraHeadersContext};
+use api::{ExtraHeadersContext, ExtraHeadersHook};
 use clawcode_agent_hints::{
     hint_header_for, install, HintAdapter, HintConfig, RequestFacts, RequestKind, State,
 };
 
-/// Installs the process-wide sender and the generic header hook.
+/// Builds the outbound-header hook.
 ///
-/// The adapter is returned so the caller can feed lifecycle facts:
+/// Attach it at the one place the CLI constructs its client:
+///
+/// ```ignore
+/// let client = api::ProviderClient::from_config(&config)?
+///     .with_extra_headers_provider(agent_hint_hook());
+/// ```
+pub fn agent_hint_hook() -> ExtraHeadersHook {
+    ExtraHeadersHook::new(|ctx: &ExtraHeadersContext<'_>| {
+        let facts = RequestFacts::from_body(ctx.provider, ctx.model, ctx.body);
+        hint_header_for(&facts).into_iter().collect()
+    })
+}
+
+/// Installs the process-wide sender and returns the adapter.
+///
+/// Call `agent_hint_hook()` where the client is built; the adapter is returned
+/// so the caller can feed lifecycle facts:
 ///
 /// * after a 2xx: `adapter.note_accepted()`
 /// * when a stream ends: `adapter.note_response_end(Some(now_s))`
@@ -26,12 +43,6 @@ use clawcode_agent_hints::{
 pub fn install_agent_hints() -> Result<Arc<HintAdapter>, Box<dyn std::error::Error>> {
     let adapter = Arc::new(HintAdapter::new(None, HintConfig::default())?);
     install(adapter.clone())?;
-
-    set_extra_headers_provider(Some(Arc::new(|ctx: &ExtraHeadersContext<'_>| {
-        let facts = RequestFacts::from_body(ctx.provider, ctx.model, ctx.body);
-        hint_header_for(&facts).into_iter().collect()
-    })));
-
     Ok(adapter)
 }
 
