@@ -31,13 +31,13 @@ Claw Code's crates are `publish = false`, so use a git/path dependency:
 
 ```toml
 [dependencies]
-clawcode-agent-hints = { git = "https://github.com/tree-zby/clawcode-agent-hints", tag = "v0.1.1" }
+clawcode-agent-hints = { git = "https://github.com/tree-zby/clawcode-agent-hints", tag = "v0.1.2" }
 ```
 
 ## Wire-up
 
 Claw Code has no outbound-header hook in `crates/api`, so this repository ships
-one small, protocol-agnostic patch (327 lines added, 11 removed; no behaviour
+one small, protocol-agnostic patch (333 lines added, 11 removed; no behaviour
 change when no provider is installed):
 
 ```bash
@@ -77,9 +77,10 @@ let client = api::ProviderClient::from_config(&config)?
     .with_extra_headers_provider(hook);
 ```
 
-Headers named by the transport (`authorization`, `content-type`, `host`, …) are
-ignored, and so are values that are not valid header values: a broken hook can
-never fail a model call or rewrite credentials.
+Headers named by the transport (`authorization`, `content-type`, `host`,
+`anthropic-beta`, `anthropic-version`, …) are ignored, and so are values that
+are not valid header values: a broken hook can never fail a model call, rewrite
+credentials, or change API version negotiation.
 
 Two lifecycle calls complete the adapter:
 

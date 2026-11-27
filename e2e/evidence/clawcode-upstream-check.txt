@@ -3,7 +3,7 @@ Patched upstream compile and gate check
 
 Upstream: ultraworkers/claw-code @ ca87526 (0.1.14, rust/ workspace)
 Patch:    patches/0001-api-extra-headers.patch (git apply --check: OK)
-Diffstat: 5 files changed, 327 insertions(+), 11 deletions(-)
+Diffstat: 5 files changed, 333 insertions(+), 11 deletions(-)
 
 Why this file exists
 --------------------
@@ -34,7 +34,8 @@ Commands (from rust/), WSL2 Ubuntu, rustc 1.100.0 / cargo 1.100.0:
 
 The two provider tests are seam-level wire proofs: a TcpListener captures the
 bytes that reqwest actually puts on the socket and asserts the injected header
-is present. They do not run a full Claw Code agent session.
+is present. They do not run a full Claw Code agent session. The third test
+covers fail-open filtering, including `anthropic-beta` / `anthropic-version`.
 
 Also verified:
 

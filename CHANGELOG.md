@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+Review follow-up on the upstream PR: `anthropic-beta` and `anthropic-version`
+are transport/API-negotiation headers, so the hook must not override them.
+Both are now in the reserved list and covered by the unit test. Patch is
+333+/11-.
+
 ## 0.1.1
 
 The upstream patch is now constructor-injected instead of process-global, which

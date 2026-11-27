@@ -32,10 +32,10 @@ index 3688179..16edeaf 100644
          match self {
 diff --git a/rust/crates/api/src/extra_headers.rs b/rust/crates/api/src/extra_headers.rs
 new file mode 100644
-index 0000000..58d7b86
+index 0000000..f9ebd16
 --- /dev/null
 +++ b/rust/crates/api/src/extra_headers.rs
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,150 @@
 +//! Optional outbound HTTP header provider for model requests.
 +//!
 +//! Some hosts must annotate each model request with routing, quota, or
@@ -73,6 +73,8 @@ index 0000000..58d7b86
 +const RESERVED_HEADERS: &[&str] = &[
 +    "accept",
 +    "accept-encoding",
++    "anthropic-beta",
++    "anthropic-version",
 +    "authorization",
 +    "connection",
 +    "content-length",
@@ -155,6 +157,8 @@ index 0000000..58d7b86
 +                    format!("{}/{}", ctx.provider, ctx.model),
 +                ),
 +                ("authorization".to_string(), "Bearer nope".to_string()),
++                ("anthropic-version".to_string(), "2099-01-01".to_string()),
++                ("anthropic-beta".to_string(), "none".to_string()),
 +                ("bad header".to_string(), "dropped".to_string()),
 +                ("x-blank".to_string(), "bad\r\nvalue".to_string()),
 +            ]
@@ -176,6 +180,8 @@ index 0000000..58d7b86
 +            Some("Anthropic/claude-sonnet-4")
 +        );
 +        assert!(request.headers().get("authorization").is_none());
++        assert!(request.headers().get("anthropic-version").is_none());
++        assert!(request.headers().get("anthropic-beta").is_none());
 +        assert!(request.headers().get("bad header").is_none());
 +        assert!(request.headers().get("x-blank").is_none());
 +    }
