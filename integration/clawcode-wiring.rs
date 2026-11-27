@@ -1,12 +1,13 @@
 //! Drop-in wiring for `clawcode-agent-hints` inside the Claw Code CLI.
 //!
 //! This file is **not** compiled by this repository's CI: it depends on the
-//! `api` crate of a patched Claw Code checkout. Copy it into
+//! `api` crate of Claw Code. Copy it into
 //! `rust/crates/rusty-claude-cli/src/agent_hints.rs`, add `mod agent_hints;` to
 //! that crate's `lib.rs`, and wrap the provider client with
 //! `.with_extra_headers_provider(agent_hint_hook())` where the CLI builds it.
 //!
-//! Prerequisite: `patches/0001-api-extra-headers.patch` applied to Claw Code.
+//! Requires Claw Code v0.1.15+ (the hook landed upstream as
+//! ultraworkers/claw-code#3407). No patch is needed.
 
 use std::sync::Arc;
 

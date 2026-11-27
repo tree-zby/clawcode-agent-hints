@@ -27,9 +27,9 @@
       "stop"
     ]
   },
-  "generated_at_unix": 1795657134,
+  "generated_at_unix": 1795760501,
   "harness": "claw-code",
-  "harness_version": "0.1.14",
+  "harness_version": "0.1.15",
   "protocol": "agent-hint-protocol v1.0",
   "requests": [
     {

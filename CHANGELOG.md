@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.3
+
+The upstream hook is merged and released, so this crate no longer needs a fork.
+[ultraworkers/claw-code#3407](https://github.com/ultraworkers/claw-code/pull/3407)
+landed on 2026-11-27 and ships in `v0.1.15`.
+
+- No patch: depend on Claw Code `v0.1.15` or newer. `api::ExtraHeadersHook` and
+  `with_extra_headers_provider(...)` are part of the release.
+- `patches/0001-api-extra-headers.patch` is archived under `patches/archived/`;
+  it targets `ca87526` and must not be applied to `v0.1.15+`.
+- Wiring is verified by compiling `integration/clawcode-wiring.rs` against the
+  `v0.1.15` tag.
+- Protocol crate unchanged.
+
 ## 0.1.2
 
 Review follow-up on the upstream PR: `anthropic-beta` and `anthropic-version`

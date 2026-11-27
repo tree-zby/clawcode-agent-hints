@@ -2,7 +2,7 @@
 
 Target: **`agent-hint-protocol` v1.0**, level **L1 + L2** (L3 not claimed).
 
-Harness: [Claw Code](https://github.com/ultraworkers/claw-code) `0.1.14`
+Harness: [Claw Code](https://github.com/ultraworkers/claw-code) `0.1.15+`
 (`rust/` workspace, provider layer in `crates/api`).
 
 ## 1. L1 checklist
@@ -87,9 +87,10 @@ derived without inventing one. L3 is therefore out of scope.
    without a model call, so the only model traffic is the main line. The adapter's
    `RequestKind::Compaction` path still exists (and is covered by
    `tests/adapter.rs` and the capture) for hosts that add an LLM summariser later.
-2. **No request hook upstream.** The provider layer builds its own `reqwest`
-   requests. The plugin ships `patches/0001-api-extra-headers.patch`: a generic,
-   optional, process-wide header provider with no protocol knowledge.
+2. **The header hook is upstream.** Since `v0.1.15`, `crates/api` exposes
+   `with_extra_headers_provider` on both provider clients and on
+   `ProviderClient` (ultraworkers/claw-code#3407). The hook is optional, generic
+   and carries no protocol knowledge; this crate supplies the protocol side.
 3. **`count_tokens` is not a model call** and is deliberately left unannotated.
 4. **No per-task message rebuild.** Unlike CrewAI, Claw Code keeps a growing
    transcript, so `msg_offset` grows monotonically within an epoch.

@@ -136,7 +136,7 @@ fn facts_from_an_anthropic_body_count_messages_not_blocks() {
 }
 
 #[test]
-fn the_global_install_is_used_by_the_patched_client() {
+fn the_global_install_is_used_by_the_api_client() {
     let adapter = Arc::new(make_adapter());
     install(adapter.clone()).expect("first install wins");
     let (name, value) = hint_header_for(&facts(RequestKind::Turn)).expect("installed hint");

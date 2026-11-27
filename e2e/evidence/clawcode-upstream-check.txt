@@ -1,50 +1,66 @@
-Patched upstream compile and gate check
-=======================================
+Claw Code upstream integration check
+====================================
 
-Upstream: ultraworkers/claw-code @ ca87526 (0.1.14, rust/ workspace)
-Patch:    patches/0001-api-extra-headers.patch (git apply --check: OK)
-Diffstat: 5 files changed, 333 insertions(+), 11 deletions(-)
+Upstream:  ultraworkers/claw-code
+PR:        #3407, merged 2026-11-27T04:04:54Z by Yeachan-Heo
+Merge:     41837f8d82147efbc37d956ea1e94f94681088e2
+Release:   v0.1.15 (tag 52bbfcc, published 2026-11-27T04:18:49Z)
 
-Why this file exists
---------------------
-Claw Code's Rust workspace is large; this repository's CI does not build it.
-Instead the patch was applied to a clean checkout and the affected crate was
-type-checked, tested and linted, so "the patch works" is backed by real runs
-rather than by reading the diff.
+What this file proves
+---------------------
+The generic outbound-header hook this crate needs is part of the released
+harness, and this repository's wiring compiles against that release. No patch
+is applied.
 
-Commands (from rust/), WSL2 Ubuntu, rustc 1.100.0 / cargo 1.100.0:
+Fresh-tag wiring check (WSL2 Ubuntu, rustc 1.100.0 / cargo 1.100.0)
+-------------------------------------------------------------------
+Scratch crate, dependencies:
 
-    cargo check -p api
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.30s
-    EXIT=0
+    api = { git = "https://github.com/ultraworkers/claw-code", tag = "v0.1.15" }
+    clawcode-agent-hints = { path = <this repository> }
 
-    cargo test -p api extra_headers
-    running 3 tests
-    test extra_headers::tests::apply_keeps_valid_headers_and_drops_the_rest ... ok
-    test providers::openai_compat::tests::extra_headers_provider_annotates_the_wire_request ... ok
-    test providers::anthropic::tests::extra_headers_provider_annotates_the_wire_request ... ok
-    test result: ok. 3 passed; 0 failed
+Source is `integration/clawcode-wiring.rs`: `agent_hint_hook()` builds the hook
+from `RequestFacts::from_body`, and `ProviderClient::with_extra_headers_provider`
+is called on the harness client.
 
-    cargo fmt --all --check              -> FMT_OK
-    cargo clippy -p api --all-targets    -> no warnings for `api`
-    cargo clippy --workspace             -> only the pre-existing manifest warning
-                                            (`runtime`: unused dependency `plugins`)
-    cargo test --workspace               -> all suites ok, 0 failed
-                                            (api contains 183 unit tests in total)
+    cargo check
+    Checking clawcode-agent-hints v0.1.3 (/mnt/c/.../cc-repo)
+    Checking api v0.1.15 (https://github.com/ultraworkers/claw-code?tag=v0.1.15#52bbfccb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.26s
+    WIRING_CHECK_EXIT=0
+
+Merge evidence
+--------------
+The PR changed 5 files under rust/crates/api (+333/-11): client.rs,
+extra_headers.rs, lib.rs, providers/anthropic.rs, providers/openai_compat.rs.
+All seven CI jobs passed before merge:
+
+    build
+    cargo fmt
+    cargo clippy --workspace
+    cargo test --workspace
+    docs source-of-truth
+    Windows tests and PowerShell smoke (windows-latest)
+    Windows tests and PowerShell smoke (windows-11-arm)
+
+The hook's own tests now live in crates/api:
+
+    extra_headers::tests::apply_keeps_valid_headers_and_drops_the_rest
+    providers::anthropic::tests::extra_headers_provider_annotates_the_wire_request
+    providers::openai_compat::tests::extra_headers_provider_annotates_the_wire_request
 
 The two provider tests are seam-level wire proofs: a TcpListener captures the
-bytes that reqwest actually puts on the socket and asserts the injected header
-is present. They do not run a full Claw Code agent session. The third test
-covers fail-open filtering, including `anthropic-beta` / `anthropic-version`.
+bytes reqwest puts on the socket and asserts the injected header is present.
+They do not run a full Claw Code agent session. The third test covers fail-open
+filtering, including `anthropic-beta` / `anthropic-version`.
 
-Also verified:
-
-    git apply --check patches/0001-api-extra-headers.patch   -> APPLY_OK   (from the repo root)
-    git status --porcelain                                   -> empty       (after reverting)
+Historical patch
+----------------
+`patches/archived/0001-api-extra-headers.patch` is the diff that became #3407.
+It targets `ca87526` (0.1.14). Do not apply it to v0.1.15+: the same changes are
+already in the release, so `git apply` fails.
 
 Scope note
 ----------
-This proves the seam compiles, lints, applies to the pinned upstream revision
-and emits the header on the wire for both provider clients. It is not a
-framework end-to-end run: the protocol capture in clawcode.json comes from the
-crate's own HTTP stub, not from a full Claw Code agent session.
+The protocol capture in clawcode.json comes from this crate's HTTP stub, not
+from a full Claw Code agent session.

@@ -31,29 +31,27 @@ Claw Code's crates are `publish = false`, so use a git/path dependency:
 
 ```toml
 [dependencies]
-clawcode-agent-hints = { git = "https://github.com/tree-zby/clawcode-agent-hints", tag = "v0.1.2" }
+clawcode-agent-hints = { git = "https://github.com/tree-zby/clawcode-agent-hints", tag = "v0.1.3" }
 ```
 
 ## Wire-up
 
-Claw Code has no outbound-header hook in `crates/api`, so this repository ships
-one small, protocol-agnostic patch (333 lines added, 11 removed; no behaviour
-change when no provider is installed):
+Claw Code ships the generic hook upstream: it landed as
+[ultraworkers/claw-code#3407](https://github.com/ultraworkers/claw-code/pull/3407)
+on 2026-11-27 and is part of **v0.1.15**, so no patch is needed. Depend on the
+harness from git (its crates are `publish = false`):
 
-```bash
-git clone https://github.com/ultraworkers/claw-code
-cd claw-code
-git apply /path/to/clawcode-agent-hints/patches/0001-api-extra-headers.patch
+```toml
+[dependencies]
+api = { git = "https://github.com/ultraworkers/claw-code", tag = "v0.1.15" }
 ```
 
-Proposed upstream as [ultraworkers/claw-code#3407](https://github.com/ultraworkers/claw-code/pull/3407).
-
-The patch adds `api::ExtraHeadersHook` plus `with_extra_headers_provider(...)`
-builders on both clients and on `ProviderClient`. Headers are applied inside
-`send_raw_request`, after the body is built, so the hook receives the exact JSON
-that is about to be sent and the adapter can count messages and tools without a
-second serialisation pass. `count_tokens` is a separate path and stays
-unannotated: it is not a model call.
+`api::ExtraHeadersHook` plus `with_extra_headers_provider(...)` builders on both
+provider clients and on `ProviderClient` are part of that release. Headers are
+applied inside `send_raw_request`, after the body is built, so the hook receives
+the exact JSON that is about to be sent and the adapter can count messages and
+tools without a second serialisation pass. `count_tokens` is a separate path and
+stays unannotated: it is not a model call.
 
 Injection is per client — there is no process-global state — so the hook is
 passed where the CLI creates its provider client:
@@ -112,13 +110,13 @@ codec a gateway uses.
 Checks in the capture: `every_hint_valid`, `body_has_no_hint_fields`,
 `auxiliary_request_has_no_hint` — all `true`.
 
-The patch itself is backed by real runs, not a code read:
+The upstream hook is backed by real runs, not a code read:
 [`e2e/evidence/clawcode-upstream-check.txt`](e2e/evidence/clawcode-upstream-check.txt)
-records `git apply --check` (`APPLY_OK`), `cargo check -p api`, the three new
-tests (including a raw-TCP wire capture per provider), `cargo fmt --all --check`,
-`cargo clippy --workspace` and `cargo test --workspace` on a patched clean
-checkout. This is a seam-level proof: the wire capture comes from this crate's
-HTTP stub, not from a full Claw Code session.
+records the merge, the seven green CI jobs, and a `cargo check` of
+`integration/clawcode-wiring.rs` against the released `v0.1.15` tag. The hook's
+own seam tests (reserved/invalid header filtering and a raw-TCP wire capture per
+provider) now live in `crates/api`. The protocol capture in `clawcode.json` still
+comes from this crate's HTTP stub, not from a full Claw Code session.
 
 ## Compliance
 
@@ -139,7 +137,7 @@ commit.
 | | |
 |---|---|
 | Protocol | `agent-hint-protocol` v1.0 |
-| Claw Code | 0.1.14 (Rust workspace, `crates/api`) |
+| Claw Code | 0.1.15+ (Rust workspace, `crates/api`) |
 | Rust | 1.75+ (no nightly) |
 | Dependencies | `serde_json`, `base64`, `sha2` — nothing from the harness |
 

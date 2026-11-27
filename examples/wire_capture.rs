@@ -1,10 +1,9 @@
 //! Wire-level capture for the Claw Code plugin.
 //!
-//! The upstream `api` crate has no request hook, so the sender is shipped with
-//! a small generic header patch (`patches/0001-api-extra-headers.patch`).
-//! This example exercises the exact bytes that patch would emit: a real
-//! `TcpListener` receives the request, and the captured headers are decoded
-//! with the same codec a gateway would use.
+//! The upstream `api` crate exposes a generic outbound-header hook since
+//! v0.1.15 (`with_extra_headers_provider`). This example exercises the exact
+//! bytes that hook emits: a real `TcpListener` receives the request, and the
+//! captured headers are decoded with the same codec a gateway would use.
 //!
 //! Run with `cargo run --example wire_capture`; the evidence lands in
 //! `e2e/evidence/clawcode.json`.
@@ -328,7 +327,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let evidence = json!({
         "harness": "claw-code",
-        "harness_version": "0.1.14",
+        "harness_version": "0.1.15",
         "protocol": "agent-hint-protocol v1.0",
         "capture": "raw HTTP/1.1 over 127.0.0.1, server-side byte capture",
         "generated_at_unix": SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),

@@ -1,9 +1,8 @@
 //! Claw Code adapter: request facts in, `X-Agent-Hint` out.
 //!
-//! The upstream `api` crate builds its own `reqwest` requests, so the sender is
-//! published as a crate plus a small patch that adds one generic
-//! outbound-header hook (see `patches/`). Nothing in this module knows about
-//! Claw Code types; [`RequestFacts`] is the seam.
+//! The `api` crate builds its own `reqwest` requests and, since v0.1.15, exposes
+//! one generic outbound-header hook (`with_extra_headers_provider`). Nothing in
+//! this module knows about Claw Code types; [`RequestFacts`] is the seam.
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -52,7 +51,7 @@ impl RequestFacts {
     /// Build facts from the exact JSON body that is about to be sent.
     ///
     /// This is what the `ExtraHeadersProvider` closure receives from the
-    /// patched API client: it covers Anthropic (`system` + content blocks) and
+    /// Claw Code API client: it covers Anthropic (`system` + content blocks) and
     /// OpenAI-compatible (`role`/`content`) bodies with the same code path.
     #[must_use]
     pub fn from_body(provider: &str, model: &str, body: &serde_json::Value) -> Self {
@@ -211,7 +210,7 @@ pub fn installed() -> Option<&'static Arc<HintAdapter>> {
     INSTALLED.get()
 }
 
-/// Entry point for the patched Claw Code API client.
+/// Entry point for the Claw Code API client.
 ///
 /// Returns `None` when no adapter is installed or the hint cannot be built:
 /// the caller keeps its original headers and the request still goes out.

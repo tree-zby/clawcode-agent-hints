@@ -31,4 +31,4 @@ hosts that want to persist them; nothing is written to disk by this crate.
 ## Opt-out
 
 `HintConfig { enabled: false, .. }` returns `None` for every request, so no
-header is added. Omitting the provider from the patched API client is equivalent.
+header is added. Omitting the provider from the API client is equivalent.
